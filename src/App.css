@@ -1,3 +1,35 @@
+.partner-accounts { display: grid; gap: 16px; }
+.partner-heading { display: flex; justify-content: space-between; align-items: start; gap: 16px; flex-wrap: wrap; }
+.partner-heading h1, .partner-heading p, .partner-controls h2 { margin: 0; }
+.partner-heading p, .partner-controls p, .partner-card p { color: #64748b; }
+.partner-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.partner-stat, .partner-card { background: #fff; border-radius: 14px; padding: 20px; }
+.partner-stat { display: grid; gap: 8px; color: #64748b; }
+.partner-stat strong { font-size: 30px; color: #172033; }
+.partner-controls { display: grid; gap: 12px; }
+.partner-controls p { margin: 0; }
+.partner-card-heading { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+.partner-card-heading h2 { margin: 0; overflow-wrap: anywhere; }
+.partner-card p { overflow-wrap: anywhere; }
+.partner-badge { border-radius: 20px; background: #e9edf2; padding: 5px 12px; text-transform: capitalize; }
+.partner-badge-approved { color: #087c3d; background: #d9f3e3; }
+.partner-badge-pending { color: #9a5700; background: #fff1d6; }
+.partner-badge-denied { color: #ad1e1e; background: #fee2e2; }
+.partner-eligibility { border-top: 1px solid #e2e8f0; padding-top: 12px; }
+.partner-dashboard { display: inline-block; text-align: center; }
+.partner-actions { display: flex; align-items: start; flex-wrap: wrap; gap: 10px; }
+.partner-action-menu { position: relative; min-width: 0; overflow-wrap: anywhere; }
+.partner-action-menu summary { cursor: pointer; border: 1px solid #cbd5e1; border-radius: 8px; padding: 10px 14px; }
+.partner-action-menu a { display: block; padding: 8px 0; }
+.partner-menu-buttons { display: grid; gap: 6px; }
+.partner-action-menu form { display: grid; gap: 8px; margin-top: 12px; }
+.partner-action-menu textarea { display: block; width: 100%; }
+.partner-history { border-top: 1px solid #e2e8f0; margin-top: 10px; padding-top: 10px; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .partner-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .partner-dashboard { display: block; flex: 1; }
+}
+
 .counter {
   font-size: 16px;
   padding: 5px 10px;

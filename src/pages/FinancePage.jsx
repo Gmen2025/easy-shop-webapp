@@ -5,7 +5,7 @@ import AdminNavigation from '../components/AdminNavigation'
 import { CompanyPeriods } from '../components/CompanyNavigation'
 import useCompanyResource, { useCompanyAction } from '../features/company/useCompanyResource'
 import { operationList } from '../utils/adminOperations'
-import { accountPath, financeMoney, payoutAmount, validateFinanceAccount, validateFinanceReport } from '../utils/finance'
+import { accountPath, filterFinanceAccounts, financeMoney, payoutAmount, validateFinanceAccount, validateFinanceReport } from '../utils/finance'
 import DepositWallet from '../components/DepositWallet'
 
 const accountsResponse = (data) => operationList(data)
@@ -74,14 +74,19 @@ function IncomeAccounts() {
   const [filter, setFilter] = useState('all')
   const [kind, setKind] = useState('all')
   const [search, setSearch] = useState('')
-  const accounts = resource.data?.filter((item) => (kind === 'all' || item.kind === kind) && (filter === 'all' ||
-    (filter === 'owned' ? item.isCompanyOwned : !item.isCompanyOwned)) &&
-    `${item.name} ${item.kind} ${item.email} ${item.owner?.name || ''} ${item.owner?.email || ''}`.toLowerCase().includes(search.toLowerCase()))
-  return <>
-    <h1>Stores, owners & drivers</h1>
-    <p>Open each business dashboard to inspect operations, manage products, review income and send notifications. You remain signed in as Admin.</p>
+  const accounts = resource.data && filterFinanceAccounts(resource.data, { kind, ownership: filter, search })
+  return <section className="partner-accounts">
+    <header className="partner-heading"><div><h1>Partners &amp; accounts</h1>
+      <p>Manage stores, drivers and business owners</p></div>
+      <button disabled={resource.loading || action.busy} onClick={() => action.run(resource.reload)}>Refresh accounts</button></header>
     <Feedback resource={resource} action={action} />
-    <button disabled={resource.loading || action.busy} onClick={() => action.run(resource.reload)}>Refresh accounts</button>
+    {resource.data && !resource.error && <div className="partner-stats">
+      {[['Total accounts', resource.data.length], ['Approved', resource.data.filter((item) => item.approvalStatus === 'approved').length],
+        ['Pending review', resource.data.filter((item) => item.approvalStatus === 'pending').length],
+        ['Denied', resource.data.filter((item) => item.approvalStatus === 'denied').length]].map(([label, count]) =>
+        <div className="partner-stat" key={label}><strong>{count}</strong><span>{label}</span></div>)}
+    </div>}
+    <div className="panel partner-controls"><h2>Account management</h2>
     <div className="form-grid">
       <label>Ownership<select value={filter} onChange={(event) => setFilter(event.target.value)}>
         <option value="all">All accounts</option><option value="owned">AdduGenet-owned</option><option value="independent">Independent</option>
@@ -89,16 +94,84 @@ function IncomeAccounts() {
       <label>Account type<select value={kind} onChange={(event) => setKind(event.target.value)}>
         <option value="all">All types</option><option value="store">Stores / owners</option><option value="driver">Drivers</option>
       </select></label>
-      <label>Search accounts<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
-    </div>
+      <label>Search accounts<input type="search" placeholder="Name, email or account ID" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+    </div><p>Account-level eligibility does not guarantee an available balance or completed verification.</p></div>
     {!resource.error && accounts?.length === 0 && <p>No matching accounts.</p>}
-    {!resource.error && accounts?.map((account) => <article className="order-card" key={`${account.kind}:${account._id}`}>
-      <h2><Link to={`/admin/accounts/${account.kind}/${account._id}`}>{account.name}</Link></h2>
+    {!resource.error && accounts?.map((account) => <article className="partner-card" key={`${account.kind}:${account._id}`}>
+      <div className="partner-card-heading"><h2>{account.name}</h2>
+        <span className={`partner-badge partner-badge-${account.approvalStatus}`}>{account.approvalStatus || 'Unknown'}</span></div>
+      {account.isSuspended && <p role="status">Account suspended</p>}
+      <p>{account.kind === 'store' ? 'Store' : 'Driver'} · {account.isCompanyOwned ? 'AdduGenet-owned' : 'Independent'}</p>
+      <p>Account ID: {account._id}</p>
       <p>Account holder: {account.owner?.name || 'No linked user'} {account.owner?.email}</p>
-      <p>{account.kind} - {account.isCompanyOwned ? 'AdduGenet-owned' : 'Independent'} - {account.approvalStatus}</p>
-      <p>Payout requests {account.payoutsEnabled ? 'enabled' : 'disabled'}</p>
+      <div className="partner-eligibility"><strong>Payout eligibility: {account.payoutEligibility ? account.payoutEligibility.eligible ? 'Enabled' : 'Disabled' : 'Unavailable'}</strong>
+        {account.payoutEligibility?.reason && <p>{account.payoutEligibility.reason}</p>}</div>
+      <div className="partner-actions">
+        <Link className="solid-button partner-dashboard" to={`/admin/accounts/${account.kind}/${account._id}`}>Open dashboard</Link>
+        <PartnerActions account={account} reload={resource.reload} />
+      </div>
     </article>)}
-  </>
+  </section>
+}
+
+function PartnerActions({ account, reload }) {
+  const action = useCompanyAction()
+  const [reasonAction, setReasonAction] = useState('')
+  const [reason, setReason] = useState('')
+  const [events, setEvents] = useState(null)
+  const path = `/finance/accounts/${account.kind}/${encodeURIComponent(account._id)}`
+  const access = (value, message = '') => {
+    if (!window.confirm(`${value === 'reinstate' ? 'Reactivate' : value} ${account.name}?`)) return
+    action.run(async () => {
+      const result = await send(`${path}/access`, 'PUT', { action: value, reason: message })
+      if (String(result?.account?._id) !== String(account._id)) throw new Error('The server did not confirm the account change. Refresh before retrying.')
+      setReasonAction('')
+      setReason('')
+      setEvents(null)
+      await reload()
+    }, 'Account updated.')
+  }
+  return <details className="partner-action-menu">
+    <summary aria-label={`Actions for ${account.name}`}>Actions</summary>
+    <Link to={`/admin/accounts/${account.kind}/${account._id}`} state={{ view: 'profile' }}>View profile</Link>
+    <Link to={`/admin/accounts/${account.kind}/${account._id}`} state={{ view: 'income' }}>Ownership &amp; payout settings</Link>
+    <Link to={`/admin/accounts/${account.kind}/${account._id}`} state={{ view: 'notify' }}>Send notification</Link>
+    <Feedback action={action} />
+    <div className="partner-menu-buttons">
+      {account.approvalStatus !== 'approved' && <button disabled={action.busy} onClick={() => access('approve')}>Approve</button>}
+      {account.approvalStatus !== 'denied' && <button disabled={action.busy} onClick={() => { setReason(''); setReasonAction('deny') }}>Reject</button>}
+      {account.approvalStatus === 'denied' && <button disabled={action.busy} onClick={() => access('recover')}>Restore to pending</button>}
+      {account.isSuspended
+        ? <button disabled={action.busy} onClick={() => access('reinstate')}>Reactivate</button>
+        : <button disabled={action.busy} onClick={() => { setReason(''); setReasonAction('suspend') }}>Suspend</button>}
+      <button disabled={action.busy} onClick={() => action.run(async () => {
+        const result = await apiRequest(`${path}/audit`)
+        if (!Array.isArray(result.events) || result.events.some((event) => !event?._id || !event.action || !event.createdAt || !event.before || !event.after)) {
+          throw new Error('The server returned invalid account history.')
+        }
+        setEvents(result.events)
+      })}>View account history</button>
+    </div>
+    {reasonAction && <form onSubmit={(event) => {
+      event.preventDefault()
+      if (!reason.trim()) return
+      access(reasonAction, reason.trim())
+    }}>
+      <label>{reasonAction === 'deny' ? 'Rejection reason (admins only)' : 'Suspension reason'}
+        <textarea required maxLength={2000} value={reason} onChange={(event) => setReason(event.target.value)} /></label>
+      <button disabled={action.busy}>Confirm {reasonAction === 'deny' ? 'rejection' : 'suspension'}</button>
+      <button type="button" onClick={() => setReasonAction('')}>Cancel</button>
+    </form>}
+    {events && <section><h3>Account history</h3>
+      <p>Showing up to 200 recorded changes; older changes made before audit logging are unavailable.</p>
+      {!events.length && <p>No recorded changes.</p>}
+      {events.map((event) => <div key={event._id} className="partner-history">
+        <strong>{event.action}</strong> · {new Date(event.createdAt).toLocaleString()} · {event.actor?.name || event.actor?._id || 'Unknown admin'}
+        {event.reason && <p>Reason: {event.reason}</p>}
+        <p>Approval: {event.before.approvalStatus ?? 'Not recorded'} → {event.after.approvalStatus ?? 'Not recorded'}; suspended: {String(event.before.isSuspended ?? 'Not recorded')} → {String(event.after.isSuspended ?? 'Not recorded')}; company-owned: {String(event.before.isCompanyOwned ?? 'Not recorded')} → {String(event.after.isCompanyOwned ?? 'Not recorded')}; payout access: {String(event.before.payoutsEnabled ?? 'Not recorded')} → {String(event.after.payoutsEnabled ?? 'Not recorded')}</p>
+      </div>)}
+    </section>}
+  </details>
 }
 
 function Feedback({ resource, action }) {
@@ -165,7 +238,7 @@ function AccountIncome({ kind, accountId, admin }) {
         ].map(([label, value], index) => <div key={label}><dt>{kind === 'store' && <IncomeIcon color={['#059669', '#2563eb', '#9333ea', '#d97706', '#15803d', '#52617b'][index]} />}{label}</dt><dd>{financeMoney(value, currency)}</dd></div>)}</dl>
         {balance.shortfall > 0 && <p role="alert">Refund/adjustment shortfall: {financeMoney(balance.shortfall, currency)}. Admin review required.</p>}
         <p>{data.schedule}</p><p>Only completed, confirmed collected non-cash income is payable, after fees, refunds and paid/reserved payouts. Cash requires manual reconciliation. Requests above available funds enter unreserved admin review.</p>
-        <p>Payout requests {data.account.payoutsEnabled ? 'enabled' : 'disabled by admin'}.</p>
+        <p>Payout eligibility: {data.account.payoutEligibility ? data.account.payoutEligibility.eligible ? 'enabled' : data.account.payoutEligibility.reason : 'unavailable; refresh after updating the server'}.</p>
         {kind === 'store' && <h3>Request a manual payout</h3>}
         <form onSubmit={(event) => {
           event.preventDefault()
@@ -179,7 +252,7 @@ function AccountIncome({ kind, accountId, admin }) {
             setAmount('')
             await resource.reload()
           }, 'Payment request submitted. Review payout history for status. No funds transferred.')
-        }}><fieldset disabled={action.busy || resource.loading || !data.account.payoutsEnabled}>
+        }}><fieldset disabled={action.busy || resource.loading || !data.account.payoutEligibility?.eligible}>
           <label>Payment amount<input required type="number" step="0.01" min="0.01" value={amount} onChange={(event) => setAmount(event.target.value)} /></label>
           <button className="solid-button">{admin ? 'Reserve manual payout' : 'Request early payment'}</button>
         </fieldset></form>
@@ -252,7 +325,7 @@ function FinanceSettings({ account, path, reload }) {
         <label>{category} fee value<input required type="number" min="0" max={fee.type === 'percent' ? 100 : undefined} step="0.01" value={fee.value}
           onChange={(event) => setFees((current) => ({ ...current, [category]: { ...fee, value: event.target.value } }))} /></label>
       </div>)}
-      <p>Owned income goes entirely to AdduGenet. Independent fees cannot exceed the transaction amount. No payout provider is connected.</p>
+      <p>The payout setting is effective only for approved, independent, non-suspended accounts. Owned income goes entirely to AdduGenet. Independent fees cannot exceed the transaction amount. No payout provider is connected.</p>
       <button className="solid-button">Save financial settings</button>
     </fieldset></form>
   </article>

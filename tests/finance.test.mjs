@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { accountPath, financeMoney, payoutAmount, validateFinanceAccount, validateFinanceReport, validateDepositWallet } from '../src/utils/finance.js'
+import { accountPath, filterFinanceAccounts, financeMoney, payoutAmount, validateFinanceAccount, validateFinanceReport, validateDepositWallet } from '../src/utils/finance.js'
 
 const summary = { gross: 0, categories: Object.fromEntries(['products', 'delivery', 'rides', 'services'].map((category) =>
   [category, { gross: 0, adduGenetIncome: 0, independentIncome: 0 }])),
@@ -17,6 +17,60 @@ test('account paths encode IDs and only accept supported operator types', () => 
   assert.equal(accountPath('driver', 'a/b'), '/finance/accounts/driver/a%2Fb')
   assert.throws(() => accountPath('user', 'me'), /Invalid/)
   assert.throws(() => accountPath('store', ''), /Invalid/)
+})
+
+test('account directory combines ownership, type and account or owner search', () => {
+  const rows = [
+    { _id: 'abc123', name: 'Market', kind: 'store', isCompanyOwned: false, owner: { name: 'Alex', email: 'alex@example.com' } },
+    { _id: 'xyz456', name: 'Driver', kind: 'driver', isCompanyOwned: true },
+  ]
+  const select = (options) => filterFinanceAccounts(rows, { kind: 'all', ownership: 'all', search: '', ...options })
+  assert.deepEqual(select({ search: ' ABC123 ' }), [rows[0]])
+  assert.deepEqual(select({ search: 'alex@example' }), [rows[0]])
+  assert.deepEqual(select({ kind: 'driver', ownership: 'owned' }), [rows[1]])
+  assert.deepEqual(select({ kind: 'driver', ownership: 'independent' }), [])
+})
+
+test('account directory renders real account IDs, statuses and payout reasons', async () => {
+  const { createServer } = await import('vite')
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { MemoryRouter } = await import('react-router-dom')
+  const cacheDir = await mkdtemp(join(tmpdir(), 'account-directory-'))
+  const id = '\0virtual:account-directory-resource'
+  const server = await createServer({
+    cacheDir, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
+    plugins: [{
+      name: 'account-directory-fixture', enforce: 'pre',
+      resolveId(name) { if (name === 'virtual:account-directory-resource') return id },
+      load(name) {
+        if (name === id) return `export default function resource() {
+          return { data: [{ _id: 'abc123', name: 'Market', kind: 'store', isCompanyOwned: true,
+            approvalStatus: 'approved', isSuspended: true, owner: { name: 'Owner' },
+            payoutEligibility: { eligible: false, reason: 'Company-owned accounts cannot request partner payouts.' } }],
+            loading: false, error: '', reload: async () => {} }
+        }
+        export function useCompanyAction() { return { busy: false, error: '', notice: '', run: async () => {} } }`
+      },
+      transform(code, name) {
+        if (name.endsWith('/FinancePage.jsx')) return code.replace("from '../features/company/useCompanyResource'", "from 'virtual:account-directory-resource'")
+      },
+    }],
+  })
+  try {
+    const { default: Page } = await server.ssrLoadModule('/src/pages/FinancePage.jsx')
+    const markup = renderToStaticMarkup(createElement(MemoryRouter, null, createElement(Page, { admin: true })))
+    for (const text of ['Partners &amp; accounts', 'Account ID: abc123', 'approved', 'Account suspended',
+      'Payout eligibility: Disabled', 'Company-owned accounts cannot request partner payouts.', 'Open dashboard',
+      'View profile', 'Ownership &amp; payout settings', 'Send notification', 'Reject', 'Reactivate', 'View account history']) {
+      assert.ok(markup.includes(text), text)
+    }
+    assert.match(markup, /href="\/admin\/accounts\/store\/abc123"/)
+  } finally {
+    await server.close()
+    await rm(cacheDir, { recursive: true, force: true })
+  }
 })
 
 test('payout inputs reject zero, negative, missing, nonfinite and sub-cent amounts', () => {

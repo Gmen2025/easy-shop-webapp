@@ -108,11 +108,12 @@ export function createAdminOperations(request, databaseName) {
       `/${resource}/admin/company-${resource}${record ? `/${id(record)}` : ''}`,
       record ? 'PUT' : 'POST', companyPayload(form, { driver: resource === 'drivers', editing: Boolean(record) }),
       resource === 'drivers' ? 'driver' : 'store'),
-    access: (resource, record, action) => {
+    access: (resource, record, action, reason = '') => {
       const db = record.databaseName || databaseName
       const allowed = resource === 'drivers' ? ['approve', 'deny', 'recover', 'suspend', 'reinstate'] : ['approve', 'deny', 'recover']
       if (!allowed.includes(action)) throw new Error('Unsupported access action.')
-      return mutate(`/${resource}/${id(record)}/${action}`, 'PUT', { databaseName: db },
+      if (['deny', 'suspend'].includes(action) && !reason.trim()) throw new Error('A reason is required.')
+      return mutate(`/${resource}/${id(record)}/${action}`, 'PUT', { databaseName: db, ...(['deny', 'suspend'].includes(action) ? { reason: reason.trim() } : {}) },
         resource === 'drivers' ? 'driver' : 'store', db)
     },
     remove: (resource, record) => {

@@ -10,6 +10,14 @@ export function payoutAmount(value) {
   return amount
 }
 
+export function filterFinanceAccounts(accounts, { kind, ownership, search }) {
+  const term = search.trim().toLowerCase()
+  return accounts.filter((account) => (kind === 'all' || account.kind === kind) &&
+    (ownership === 'all' || (ownership === 'owned' ? account.isCompanyOwned : !account.isCompanyOwned)) &&
+    [account._id, account.name, account.kind, account.email, account.owner?.name, account.owner?.email]
+      .some((value) => String(value || '').toLowerCase().includes(term)))
+}
+
 const periods = ['daily', 'weekly', 'monthly', 'quarterly', 'yearly']
 const currencies = ['ETB', 'USD']
 const validSummary = (summary) => summary &&

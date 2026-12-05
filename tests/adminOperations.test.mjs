@@ -58,12 +58,14 @@ test('company creation, editing and availability use shared routes', async () =>
 test('access and deletion carry exact database scope, without unsupported unsuspend fallbacks', async () => {
   const { api, calls } = fixture()
   for (const action of ['approve', 'deny', 'recover', 'suspend', 'reinstate']) {
-    await api.access('drivers', { _id: 'd', databaseName: 'E_ShopUSA' }, action)
+    await api.access('drivers', { _id: 'd', databaseName: 'E_ShopUSA' }, action, ['deny', 'suspend'].includes(action) ? ' reason ' : '')
   }
   await api.access('stores', { _id: 's' }, 'recover')
   await api.remove('drivers', { _id: 'd', databaseName: 'E_ShopUSA' })
   assert.equal(calls[4].path, '/drivers/d/reinstate')
   assert.equal(calls[0].headers['x-database-name'], 'E_ShopUSA')
+  assert.equal(calls[1].data.reason, 'reason')
+  assert.throws(() => api.access('drivers', { _id: 'd' }, 'deny'), /reason/)
   assert.deepEqual(calls[0].data, { databaseName: 'E_ShopUSA' })
   assert.equal(calls.at(-1).path, '/drivers/d?databaseName=E_ShopUSA')
   assert.deepEqual(calls.at(-1).data, { databaseName: 'E_ShopUSA' })

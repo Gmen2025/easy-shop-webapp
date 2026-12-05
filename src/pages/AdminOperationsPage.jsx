@@ -59,10 +59,17 @@ function AccessButtons({ item, resource, api, task, reload }) {
   const driver = resource === 'drivers'
   const status = item.approvalStatus || 'approved'
   const act = (action, label) => {
+    let reason = ''
+    if (['deny', 'suspend'].includes(action)) {
+      const input = window.prompt(`${label}: enter a reason${action === 'deny' ? ' (admins only)' : ''}.`)
+      if (input === null) return
+      reason = input.trim()
+      if (!reason) { task.run(async () => { throw new Error('A reason is required.') }); return }
+    }
     if (!window.confirm(`${label} "${item.name}"? ${action === 'recover' ? 'This returns the application to pending approval.' : ''}
 ${action === 'reinstate' ? 'Removes suspension and enables availability; approval and delivery capacity rules still apply.' : ''}`)) return
     task.run(async () => {
-      await api.access(resource, item, action)
+      await api.access(resource, item, action, reason)
       await reload()
       return `${label} completed.`
     })

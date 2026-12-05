@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { apiRequest } from '../api/client'
 import { uploadProductImage } from '../api/uploads'
 import AdminNavigation from '../components/AdminNavigation'
@@ -25,12 +25,14 @@ const catalogResponse = (data) => requireList(data, 'catalog')
 
 export default function AdminAccountPage() {
   const { kind, accountId } = useParams()
+  const { state } = useLocation()
   if (!['store', 'driver'].includes(kind)) return <p role="alert">Invalid account type.</p>
-  return <AccountWorkspace key={`${kind}:${accountId}`} kind={kind} accountId={accountId} />
+  const initialView = ['profile', 'income', 'notify'].includes(state?.view) ? state.view : 'dashboard'
+  return <AccountWorkspace key={`${kind}:${accountId}`} kind={kind} accountId={accountId} initialView={initialView} />
 }
 
-function AccountWorkspace({ kind, accountId }) {
-  const [view, setView] = useState('dashboard')
+function AccountWorkspace({ kind, accountId, initialView }) {
+  const [view, setView] = useState(initialView)
   const [productRevision, setProductRevision] = useState(0)
   const profile = useCompanyResource(businessPath(kind, accountId, 'profile'), profileResponse)
   const views = [['dashboard', 'Business overview'], ['profile', 'Profile & locations'],

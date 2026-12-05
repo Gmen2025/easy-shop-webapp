@@ -296,8 +296,16 @@ and stock. Product updates notify linked owners in their website inbox and on
 mobile where push tokens are registered. Shared catalog edits do not change
 store-specific prices. New ownership and fees affect future completions only.
 
-The account directory filters by ownership and **Stores / owners / Drivers**,
-including search by linked account holder. Click a name to open
+The account directory displays approval totals and account-level payout eligibility,
+filters by ownership and **Stores / owners / Drivers**, and searches account IDs,
+business and linked account holder. Each account's action menu links to its
+profile, ownership/payout settings and notification form, and provides approval,
+rejection, suspension, reactivation and account history controls. Rejection
+reasons are mandatory and visible only to admins. Store suspension prevents new
+orders and payout requests but does not cancel existing orders. History shows
+the latest 200 changes recorded after deployment. Only approved independent, non-suspended
+accounts with payout access enabled can make new requests; balance and payment
+review are separate. Existing payouts remain unchanged. Open the dashboard at
 `/admin/accounts/:kind/:accountId`. Store workspaces include business analytics,
 active/recent order details, profile and owner locations, assignments, fulfillment
 products, reviews, products/inventory and income. Driver workspaces include

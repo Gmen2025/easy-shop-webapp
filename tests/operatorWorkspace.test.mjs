@@ -35,6 +35,45 @@ test('malformed business snapshots cannot display success-shaped empty dashboard
   assert.throws(() => validateBusiness({ walletBalance: NaN, transactions: [] }, 'driver', 'wallet'), /Invalid/)
 })
 
+test('account menu destinations open the selected workspace section', async () => {
+  const { createServer } = await import('vite')
+  const { createElement } = await import('react')
+  const { renderToStaticMarkup } = await import('react-dom/server')
+  const { MemoryRouter, Routes, Route } = await import('react-router-dom')
+  const cacheDir = await mkdtemp(join(tmpdir(), 'account-destination-'))
+  const resourceId = '\0virtual:account-destination-resource'
+  const server = await createServer({
+    cacheDir, server: { middlewareMode: true, hmr: false, ws: false }, appType: 'custom',
+    optimizeDeps: { noDiscovery: true, include: [] },
+    plugins: [{
+      name: 'account-destination-fixture', enforce: 'pre',
+      resolveId(id) { if (id === 'virtual:account-destination-resource') return resourceId },
+      load(id) {
+        if (id === resourceId) return `export default function resource(path, validate) {
+          return { data: validate({ account: { _id: 'store1', name: 'Market' }, owner: { name: 'Account owner' },
+            locations: [], inventoryEnabled: true }), loading: false, error: '', reload: async () => {} }
+        }
+        export function useCompanyAction() { return { busy: false, error: '', notice: '', run: async () => {} } }`
+      },
+      transform(code, id) {
+        if (id.endsWith('/AdminAccountPage.jsx')) return code.replace(
+          "from '../features/company/useCompanyResource'", "from 'virtual:account-destination-resource'")
+      },
+    }],
+  })
+  try {
+    const { default: Page } = await server.ssrLoadModule('/src/pages/AdminAccountPage.jsx')
+    const render = (view) => renderToStaticMarkup(createElement(MemoryRouter, {
+      initialEntries: [{ pathname: '/admin/accounts/store/store1', state: { view } }],
+    }, createElement(Routes, null, createElement(Route, { path: '/admin/accounts/:kind/:accountId', element: createElement(Page) }))))
+    assert.match(render('profile'), /Account holder/)
+    assert.match(render('notify'), /Saved in the website\/app inbox/)
+  } finally {
+    await server.close()
+    await rm(cacheDir, { recursive: true, force: true })
+  }
+})
+
 test('admin workspaces render every operator section without self-service operational actions', async () => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: { getItem: () => null } })
