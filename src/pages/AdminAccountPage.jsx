@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
-import { apiRequest } from '../api/client'
+import { API_BASE_URL, apiRequest } from '../api/client'
 import { uploadProductImage } from '../api/uploads'
 import AdminNavigation from '../components/AdminNavigation'
 import { CompanyPeriods } from '../components/CompanyNavigation'
@@ -9,6 +9,7 @@ import DriverTripMap from '../components/DriverTripMap'
 import useCompanyResource, { useCompanyAction } from '../features/company/useCompanyResource'
 import { requireList, inventoryPayload, driverRideFare } from '../utils/company'
 import { addressText } from '../utils/delivery'
+import { getPrimaryProductImage } from '../utils/format'
 import { businessPath, validateBusiness } from '../utils/operatorWorkspace'
 import FinancePage from './FinancePage'
 
@@ -98,7 +99,7 @@ function BusinessView({ kind, accountId, view }) {
           <p key={store._id}><Link to={`/admin/accounts/store/${store._id}`}>{store.name}</Link> - {store.isCompanyOwned ? 'AdduGenet-owned' : 'Independent'}</p>)}</>}
         {kind === 'store' && <p>Per-store inventory: {data.inventoryEnabled ? 'Enabled' : 'Not migrated'}</p>}
       </>}
-      {view === 'assignments' && <BusinessOrders orders={data} />}
+      {view === 'assignments' && <BusinessOrders orders={data} collapsible />}
       {['queue', 'completed-today', 'available-deliveries'].includes(view) && <>
         {data.driverEligibility && <p>{data.driverEligibility.message}</p>}
         <BusinessOrders orders={data.queue || data.orders} />
@@ -192,21 +193,54 @@ function StorePerformance({ data, period }) {
 
 function Fields({ values }) {
   return <dl className="admin-data-rows">{Object.entries(values || {}).filter(([key]) => !['__v', 'success'].includes(key)).map(([key, value]) =>
-    <div key={key}><dt>{label(key)}</dt><dd>{value && typeof value === 'object'
+    <div key={key}><dt>{label(key)}</dt><dd>{/^(image|images|imageUrl|logo|photo|photos|profilePhotoUrl)$/i.test(key)
+      ? Array.isArray(value) ? value.length ? value.map((image, index) => <DetailImage key={index} value={image} name={label(key)} />) : 'None'
+        : <DetailImage value={value} name={label(key)} />
+      : value && typeof value === 'object'
       ? Array.isArray(value) ? value.length ? value.map((entry, index) => <div key={index}>{entry && typeof entry === 'object' ? <Fields values={entry} /> : display(entry)}</div>) : 'None'
         : <Fields values={value} /> : display(value)}</dd></div>)}</dl>
 }
 
-function BusinessOrders({ orders }) {
-  return <>{orders.length === 0 && <p>No orders or deliveries.</p>}{orders.map((order) => <article className="order-card" key={order._id || order.orderId}>
-    <h3>#{String(order._id || order.orderId).slice(-6)}</h3>
+function DetailImage({ value, name }) {
+  const [failedUrl, setFailedUrl] = useState('')
+  const source = typeof value === 'string' ? value.trim()
+    : value && typeof value === 'object' ? [value.secure_url, value.url, value.uri, value.src, value.path, value.imageUrl].find((item) => typeof item === 'string' && item.trim())?.trim() : ''
+  const uri = source?.startsWith('/') && !source.startsWith('//') && /^https?:\/\//i.test(API_BASE_URL)
+    ? new URL(source, API_BASE_URL).href : source
+  if (!value) return 'Not provided'
+  if (!uri || uri === failedUrl) return 'Image unavailable'
+  return <img className="account-detail-image" src={uri} alt={name} onError={() => setFailedUrl(uri)} />
+}
+
+function BusinessOrderDetails({ order }) {
+  return <>
     <p>{display(order.deliveryStatus || order.fulfillmentStatus || order.status)} | {order.storeName || order.store?.name}</p>
     <DeliveryWindow value={order} />
     <Fields values={Object.fromEntries(Object.entries(order).filter(([key]) => !['orderItems', 'products'].includes(key)))} />
-    {(order.orderItems || order.products || []).map((item, index) => <p key={item._id || index}>
-      {item.quantity ?? item.qty} x {item.product?.name || item.name || 'Removed product'} | Unit price: {display(item.unitPrice ?? item.price ?? item.product?.price)}
-    </p>)}
-  </article>)}</>
+    {(order.orderItems || order.products || []).map((item, index) => {
+      const product = item.product || item
+      const name = item.product?.name || item.name || 'Removed product'
+      const image = getPrimaryProductImage(product, '')
+      return <div key={item._id || index}>
+        {image && <DetailImage value={image} name={`${name} image`} />}
+        <p>{item.quantity ?? item.qty} x {name} | Unit price: {display(item.unitPrice ?? item.price ?? item.product?.price)}</p>
+      </div>
+    })}
+  </>
+}
+
+function BusinessOrders({ orders, collapsible = false }) {
+  if (orders.length === 0) return <p>{collapsible ? 'No store assignments.' : 'No orders or deliveries.'}</p>
+  const items = orders.map((order) => {
+    const id = order._id || order.orderId
+    return collapsible ? <details className="order-card account-assignment" key={id}>
+      <summary>Order #{String(id).slice(-6)}</summary>
+      <BusinessOrderDetails order={order} />
+    </details> : <article className="order-card" key={id}>
+      <h3>#{String(id).slice(-6)}</h3><BusinessOrderDetails order={order} />
+    </article>
+  })
+  return collapsible ? <div className="account-assignment-list">{items}</div> : <>{items}</>
 }
 
 function AccountNotification({ kind, accountId }) {

@@ -906,6 +906,10 @@
 .admin-data-rows > div, .admin-recent-sales li { display: flex; justify-content: space-between; gap: .8rem; padding-block: .85rem; border-bottom: 1px solid #f3f4f6; }
 .admin-data-rows dt { color: #6b7280; }
 .admin-data-rows dd { margin: 0; font-weight: 700; text-align: right; overflow-wrap: anywhere; }
+.account-detail-image { width: 120px; height: 120px; max-width: 100%; object-fit: contain; border-radius: .5rem; background: #eef1f6; }
+.account-assignment-list { display: grid; gap: .75rem; }
+.account-assignment { display: block; }
+.account-assignment summary { cursor: pointer; min-height: 44px; font-weight: 700; }
 .admin-console-identity { display: flex; align-items: center; gap: .8rem; }
 .admin-console-crest { display: grid; place-items: center; width: 52px; height: 52px; border-radius: .8rem; background: #1e3a8a; font-size: 1.5rem; flex-shrink: 0; }
 .ownership-report { padding: 0; overflow: hidden; display: grid; gap: .9rem; }
